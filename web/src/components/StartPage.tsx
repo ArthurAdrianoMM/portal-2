@@ -1,3 +1,4 @@
+import { hostOf, isLoopback } from '../lib/server';
 import type { DocModel } from '../lib/spec';
 import { loginHref, routeHref } from '../state';
 import { CopyButton } from './CopyButton';
@@ -7,27 +8,10 @@ const SERVE_COMMAND = 'portal-2 serve';
 
 const PROMISES = [
   { title: 'Só leitura', text: 'Nenhuma rota altera nada no portal.' },
-  { title: 'Senha fica com você', text: 'Vai só para o servidor e dele para o portal. Só é salva com “Lembrar de mim”, criptografada.' },
+  { title: 'Senha fica com você', text: 'Vai só para o servidor e dele para o portal. Só é salva com “Lembrar de mim” ou para um app que você conectar, criptografada.' },
   { title: 'Sessão sob controle', text: 'Sem “Lembrar de mim”, some quando você sai ou o servidor reinicia. Com ele, dura 30 dias.' },
   { title: 'Sessão protegida', text: 'Outros sites abertos no navegador não conseguem usar a API nem ler as respostas.' },
 ];
-
-const hostOf = (url: string) => {
-  try {
-    return new URL(url).host;
-  } catch {
-    return url;
-  }
-};
-
-/** Served from this computer, or hosted (PUBLIC_URL, docs/HOSTING.md). The same app; only the wording changes. */
-const isLoopback = (url: string) => {
-  try {
-    return ['127.0.0.1', 'localhost', '[::1]'].includes(new URL(url).hostname);
-  } catch {
-    return true;
-  }
-};
 
 export function StartPage({ model }: { model: DocModel }) {
   const serverHost = hostOf(model.serverUrl) || location.host;
@@ -49,6 +33,9 @@ export function StartPage({ model }: { model: DocModel }) {
             <div className="actions">
               <a className="btn btn--primary btn--small" href={loginHref({ kind: 'inicio' })}>
                 Entrar
+              </a>
+              <a className="btn btn--ghost btn--small" href={routeHref({ kind: 'conectar' })}>
+                Conectar ao Claude ou ChatGPT
               </a>
             </div>
           </>

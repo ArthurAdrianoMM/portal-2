@@ -139,6 +139,8 @@ describe('routes', () => {
       { kind: 'entrar', voltar: '#/termos' },
       { kind: 'documento', id: 'termos' },
       { kind: 'documento', id: 'privacidade' },
+      { kind: 'conectar' },
+      { kind: 'autorizar', pedido: 'client_id=https%3A%2F%2Fclaude.ai%2Fx&state=a%2Bb' },
     ] as const) {
       expect(parseRoute(routeHref(route))).toEqual(route);
     }

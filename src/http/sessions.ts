@@ -5,6 +5,10 @@
  * without use. Remembered ones ("Lembrar de mim") are also saved for 30 days,
  * with the credentials encrypted by their own token, and come back from the
  * file when the token is used again (docs/HOSTING.md).
+ *
+ * An app the person connects (Claude, ChatGPT) gets a remembered session of
+ * its own. It reads the same data, but only a session opened with the
+ * password can connect, list or disconnect apps.
  */
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { isPortalError, type Credentials, type PortalSession, type SessionState } from '../core/index.js';
@@ -24,13 +28,26 @@ export interface SessionsOptions {
   now?: () => number;
 }
 
+/** An app connected to the account, as shown to the person. */
+export interface ConnectedApp {
+  id: string;
+  name: string;
+  /** When it was connected and when it ends, in milliseconds since the epoch. */
+  since: number;
+  expires: number;
+}
+
 interface LiveSession {
   session: PortalSession;
+  /** Null for a session that was handed over already open (`add`). */
+  credentials: Credentials | null;
   digest: Buffer;
   lastUsed: number;
 }
 
 const digestOf = (secret: Buffer) => createHash('sha256').update(secret).digest();
+/** Ties an app's session to a portal user without writing who it is. */
+const ownerOf = (id: string, user: string) => createHash('sha256').update(`${id}:${user}`).digest('base64url');
 const same = (a: Buffer, b: Buffer) => a.length === b.length && timingSafeEqual(a, b);
 
 function newToken(): { id: string; secret: Buffer; token: string } {
@@ -74,30 +91,59 @@ export class Sessions {
       throw error;
     }
 
-    const { id, secret, token } = newToken();
-    const now = this.#now();
+    const created = newToken();
+    const { id, secret, token } = created;
     let expires: number | null = null;
     if (remember) {
-      expires = now + REMEMBER_MS;
-      this.#saved.set(id, { digest: digestOf(secret).toString('base64url'), credentials: seal(id, secret, credentials), expires });
       try {
-        this.#sweep(true);
+        expires = this.#save(created, credentials);
       } catch (error) {
-        this.#saved.delete(id);
         session.forget();
         throw error;
       }
     } else {
       this.#sweep(false);
     }
-    this.#live.set(id, { session, digest: digestOf(secret), lastUsed: now });
+    this.#live.set(id, { session, credentials, digest: digestOf(secret), lastUsed: this.#now() });
     return { token, state, expires };
+  }
+
+  /**
+   * Opens a remembered session for an app, on behalf of the person whose
+   * session `token` opens. Null when it opens none, or an app's. It logs in to
+   * the portal on first use.
+   */
+  connectApp(token: string, name: string): { token: string; expires: number } | null {
+    const credentials = this.#person(token);
+    if (!credentials) return null;
+    const created = newToken();
+    const app = { name, owner: ownerOf(created.id, credentials.user), since: this.#now() };
+    return { token: created.token, expires: this.#save(created, credentials, app) };
+  }
+
+  /** The apps connected to the account of this session, newest first. Null when it is not a person's. */
+  apps(token: string | null | undefined): ConnectedApp[] | null {
+    const user = this.#person(token)?.user;
+    if (user === undefined) return null;
+    const now = this.#now();
+    const apps: ConnectedApp[] = [];
+    for (const [id, { app, expires }] of this.#saved) {
+      if (app?.owner === ownerOf(id, user) && expires > now) apps.push({ id, name: app.name, since: app.since, expires });
+    }
+    return apps.sort((a, b) => b.since - a.since);
+  }
+
+  /** Ends the session of an app connected to the account of this session. False when it has no such app. */
+  disconnectApp(token: string | null | undefined, id: string): boolean {
+    if (!this.apps(token)?.some((app) => app.id === id)) return false;
+    this.#end(id);
+    return true;
   }
 
   /** Opens a session, in memory only, for a portal session that already exists. */
   add(session: PortalSession): string {
     const { id, secret, token } = newToken();
-    this.#live.set(id, { session, digest: digestOf(secret), lastUsed: this.#now() });
+    this.#live.set(id, { session, credentials: null, digest: digestOf(secret), lastUsed: this.#now() });
     return token;
   }
 
@@ -133,7 +179,7 @@ export class Sessions {
   }
 
   /** The session of a valid token, from memory or, when remembered, from the file. Marks it as used. */
-  #find(token: string | null | undefined): { id: string; session: PortalSession } | null {
+  #find(token: string | null | undefined): { id: string; session: PortalSession; credentials: Credentials | null } | null {
     const parsed = parseToken(token);
     if (!parsed) return null;
     const { id, secret } = parsed;
@@ -158,11 +204,31 @@ export class Sessions {
       if (!saved || !same(Buffer.from(saved.digest, 'base64url'), digest)) return null;
       const credentials = unseal(id, secret, saved.credentials);
       if (!credentials) return null;
-      live = { session: this.#open(credentials), digest, lastUsed: now };
+      live = { session: this.#open(credentials), credentials, digest, lastUsed: now };
       this.#live.set(id, live);
     }
     live.lastUsed = now;
-    return { id, session: live.session };
+    return { id, session: live.session, credentials: live.credentials };
+  }
+
+  /** The credentials behind a session a person opened with the password; null for an app's. */
+  #person(token: string | null | undefined): Credentials | null {
+    const found = this.#find(token);
+    return found && !this.#saved.get(found.id)?.app ? found.credentials : null;
+  }
+
+  /** Saves a session for 30 days, its credentials encrypted by its token. Returns when it ends. */
+  #save({ id, secret }: { id: string; secret: Buffer }, credentials: Credentials, app?: SavedSession['app']): number {
+    const expires = this.#now() + REMEMBER_MS;
+    const digest = digestOf(secret).toString('base64url');
+    this.#saved.set(id, { digest, credentials: seal(id, secret, credentials), expires, ...(app ? { app } : {}) });
+    try {
+      this.#sweep(true);
+    } catch (error) {
+      this.#saved.delete(id);
+      throw error;
+    }
+    return expires;
   }
 
   #end(id: string): void {

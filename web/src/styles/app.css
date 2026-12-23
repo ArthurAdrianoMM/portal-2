@@ -1046,6 +1046,41 @@ kbd {
   font-size: 14px;
   color: var(--text-4);
 }
+/* The steps to connect an assistant. */
+.step ol {
+  margin: 0;
+  padding-left: 20px;
+  font-size: 14px;
+  color: var(--text-4);
+}
+.step li + li {
+  margin-top: 6px;
+}
+.apps {
+  margin: 0;
+  padding: 4px 20px;
+  list-style: none;
+}
+.apps li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 0;
+}
+.apps li + li {
+  border-top: 1px solid var(--line-soft);
+}
+.apps li > span {
+  display: flex;
+  flex-direction: column;
+  font-size: 14px;
+}
+.apps strong {
+  font-weight: 500;
+  color: var(--text-1);
+}
 .step .terminal {
   margin-top: auto;
 }
@@ -1565,6 +1600,35 @@ kbd {
 .login__note svg {
   flex: none;
   margin-top: 1px;
+}
+
+/* ── Connecting an app ───────────────────────────────────── */
+
+.consent {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+  padding-left: 20px;
+  font-size: 14px;
+  color: var(--text-3);
+}
+.consent__actions {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.link {
+  padding: 0;
+  background: none;
+  border: none;
+  font: inherit;
+  color: var(--text-3);
+  text-decoration: underline;
+  cursor: pointer;
+}
+.link:hover {
+  color: var(--text-1);
 }
 
 .spin {

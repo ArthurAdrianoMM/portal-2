@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
+import { AuthorizePage } from './components/AuthorizePage';
+import { ConnectPage } from './components/ConnectPage';
 import { LegalPage } from './components/LegalPage';
 import { LoginPage } from './components/LoginPage';
 import { OperationPage } from './components/OperationPage';
@@ -38,12 +40,17 @@ export function App() {
   const operation = model && route.kind === 'operacao' ? model.operations.find((op) => op.id === route.id) : undefined;
 
   const legal = route.kind === 'documento' ? route.id : null;
-  const isLogin = route.kind === 'entrar';
+  const { kind } = route;
   useEffect(() => {
-    const page = isLogin ? 'Entrar' : legal ? LEGAL[legal].title : operation?.summary;
+    const page =
+      kind === 'entrar' ? 'Entrar'
+      : kind === 'conectar' ? 'Conectar'
+      : kind === 'autorizar' ? 'Conectar um app'
+      : legal ? LEGAL[legal].title
+      : operation?.summary;
     document.title = page ? `${page} · Portal 2` : 'Portal 2';
     window.scrollTo(0, 0);
-  }, [operation, isLogin, legal]);
+  }, [operation, kind, legal]);
 
   if (loadError) {
     return (
@@ -69,6 +76,12 @@ export function App() {
     );
   }
 
+  if (route.kind === 'autorizar') {
+    return (
+      <AuthorizePage title={model.title} version={model.version} connection={connection} pedido={route.pedido} />
+    );
+  }
+
   return (
     <>
       <TopBar
@@ -88,6 +101,8 @@ export function App() {
         <main className="content">
           {legal ? (
             <LegalPage id={legal} />
+          ) : route.kind === 'conectar' ? (
+            <ConnectPage model={model} connection={connection} />
           ) : operation ? (
             <OperationPage key={operation.id} model={model} operation={operation} connection={connection} />
           ) : route.kind === 'operacao' ? (

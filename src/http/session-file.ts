@@ -17,6 +17,15 @@ const savedSessionSchema = z.object({
   credentials: z.string(),
   /** When the session ends, in milliseconds since the epoch. */
   expires: z.number(),
+  /** Set when the session belongs to an app the person connected, such as Claude (docs/HOSTING.md). */
+  app: z
+    .object({
+      name: z.string(),
+      /** Whose it is: base64url SHA-256 of the session's id and the portal user, to list a person's apps. */
+      owner: z.string(),
+      since: z.number(),
+    })
+    .optional(),
 });
 
 const fileSchema = z.object({ version: z.literal(1), sessions: z.record(z.string(), savedSessionSchema) });
