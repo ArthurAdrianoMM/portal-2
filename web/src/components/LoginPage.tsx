@@ -148,7 +148,7 @@ export function LoginPage({ title, version, connection, voltar }: LoginPageProps
 
           <p className="login__note">
             <ShieldIcon size={18} />
-            <span>A senha vai daqui direto para o portal e fica na memória do servidor. Só é gravada com “Lembrar de mim”, criptografada com uma chave que só a sua sessão tem.</span>
+            <span>A senha passa por este servidor para entrar no portal e fica na memória dele durante a sessão. Só é gravada com “Lembrar de mim” ou para um app que você permitir, criptografada com uma chave que só o token de cada sessão gera.</span>
           </p>
         </div>
       </main>
