@@ -1,5 +1,6 @@
 /**
- * The server: the web app at /, the API under /api, MCP at /mcp. The API
+ * The server: the web app at /, the API under /api, MCP at /mcp, and the
+ * OAuth login for the apps that connect to it (oauth.ts). The API
  * routes and the MCP tools are generated from the operation definitions.
  *
  * The same code runs locally and hosted; only `origin` differs
@@ -27,12 +28,17 @@ import {
 import { VERSION } from '../version.js';
 import { ERROR_DESCRIPTIONS, ERROR_STATUS, apiError, toApiError, type ApiError, type ApiErrorCode } from './errors.js';
 import { readInput, toRoutePath } from './input.js';
+import { LoginLimit } from './login-limit.js';
+import { OAuth, OAuthError } from './oauth.js';
 import type { Sessions } from './sessions.js';
 import { registerWebApp } from './web.js';
 
 /** Where the API is mounted. Operation paths (`/notas`) are relative to it. */
 export const API_PREFIX = '/api';
 export const SESSION_COOKIE = 'portal2_sessao';
+
+/** ChatGPT reads from each tool that it needs the login. There are no scopes: every tool only reads. */
+const OAUTH_TOOL_META = { securitySchemes: [{ type: 'oauth2', scopes: [] }] };
 
 export interface AppOptions {
   /** Who is logged in. */
@@ -53,6 +59,9 @@ const credentialsBodySchema = z.strictObject({
   senha: z.string().min(1, 'Informe a senha.'),
   lembrar: z.boolean().default(false),
 });
+
+/** The person's answer: the query `/oauth/authorize` got, and whether the app may connect. */
+const authorizationBodySchema = z.strictObject({ pedido: z.string(), permitir: z.boolean() });
 
 const tokenBodySchema = z.strictObject({ token: z.string().min(1, 'Informe o token.') });
 
@@ -101,6 +110,8 @@ export function createApp(options: AppOptions): Hono {
   const secure = url.protocol === 'https:';
   const hosts = allowedHosts(url);
   const origins = new Set([...hosts].map((host) => `${url.protocol}//${host}`));
+  const oauth = new OAuth({ origin: url.origin });
+  const loginLimit = new LoginLimit();
   const openApi = generateOpenApi({ serverUrl: `${url.origin}${API_PREFIX}`, portalUrl: options.portalUrl, operations });
 
   const setSessionCookie = (c: Context, token: string, expires: number | null) =>
@@ -121,6 +132,7 @@ export function createApp(options: AppOptions): Hono {
         return session;
       },
       operations,
+      toolMeta: OAUTH_TOOL_META,
       ...(log ? { log } : {}),
     }),
   );
@@ -175,7 +187,10 @@ export function createApp(options: AppOptions): Hono {
     }
 
     const { usuario, senha, lembrar } = credentialsBodySchema.parse(body);
-    const { token, state, expires } = await sessions.login({ user: usuario, password: senha }, lembrar);
+    // Only Cloudflare says where people connect from; without it, only the user is limited.
+    const { token, state, expires } = await loginLimit.run(usuario, c.req.header('cf-connecting-ip'), () =>
+      sessions.login({ user: usuario, password: senha }, lembrar),
+    );
     setSessionCookie(c, token, expires);
     return c.json({ token, nome: state.user.username, periodo: state.context.codPerLet }, 200);
   });
@@ -194,6 +209,65 @@ export function createApp(options: AppOptions): Hono {
     return ended ? c.body(null, 204) : sendError(c, 'token_invalido');
   });
 
+  // The apps connected to the account. Only a session opened with the password manages them.
+  app.get(`${API_PREFIX}/apps`, (c) => {
+    const apps = sessions.apps(tokenOf(c));
+    if (!apps) return sendError(c, 'token_invalido');
+    return c.json({ apps: apps.map(({ id, name, since, expires }) => ({ id, nome: name, desde: since, expira: expires })) });
+  });
+
+  app.delete(`${API_PREFIX}/apps/:id`, (c) => {
+    if (!sessions.apps(tokenOf(c))) return sendError(c, 'token_invalido');
+    return sessions.disconnectApp(tokenOf(c), c.req.param('id')) ? c.body(null, 204) : sendError(c, 'nao_encontrado');
+  });
+
+  // OAuth. An app finds the login through these two documents, opens /oauth/authorize in the
+  // person's browser, and trades the code it gets back for a session token.
+  app.get('/.well-known/oauth-protected-resource/mcp', (c) => c.json(oauth.resourceMetadata));
+  app.get('/.well-known/oauth-protected-resource', (c) => c.json(oauth.resourceMetadata));
+  app.get('/.well-known/oauth-authorization-server', (c) => c.json(oauth.serverMetadata));
+
+  // The page that asks the person is the web app's. It gets the query as it came, and hands it
+  // back below, where it is checked again: nothing is kept until the person answers.
+  app.get('/oauth/authorize', (c) => {
+    const { search, searchParams } = new URL(c.req.url);
+    try {
+      oauth.readRequest(searchParams);
+    } catch (error) {
+      if (error instanceof OAuthError && error.redirect) return c.redirect(error.redirect);
+      if (!(error instanceof OAuthError)) throw error;
+    }
+    return c.redirect(`/#/autorizar${search}`);
+  });
+
+  app.get(`${API_PREFIX}/autorizacao`, (c) => {
+    const { client, redirectUri } = oauth.readRequest(new URL(c.req.url).searchParams);
+    return c.json({ app: client.name, destino: new URL(redirectUri).host });
+  });
+
+  app.post(`${API_PREFIX}/autorizacao`, async (c) => {
+    const { pedido, permitir } = authorizationBodySchema.parse(await c.req.json().catch(() => null));
+    const request = oauth.readRequest(new URLSearchParams(pedido));
+    if (!permitir) return c.json({ destino: oauth.deny(request) });
+    const token = tokenOf(c);
+    if (token === null || !sessions.apps(token)) return sendError(c, 'token_invalido');
+    return c.json({ destino: oauth.allow(request, token) });
+  });
+
+  app.post('/oauth/token', async (c) => {
+    try {
+      const { token, app: name } = oauth.redeem(new URLSearchParams(await c.req.text()));
+      const session = sessions.connectApp(token, name);
+      if (!session) throw new OAuthError('invalid_grant', 'the person logged out');
+      const expiresIn = Math.floor((session.expires - Date.now()) / 1000);
+      return c.json({ access_token: session.token, token_type: 'Bearer', expires_in: expiresIn });
+    } catch (error) {
+      // Apps read the errors of RFC 6749 here, not this API's.
+      if (!(error instanceof OAuthError)) throw error;
+      return c.json({ error: error.code, error_description: error.message }, 400);
+    }
+  });
+
   for (const operation of operations) {
     app.on(operation.method.toUpperCase(), `${API_PREFIX}${toRoutePath(operation.path)}`, async (c) => {
       const token = tokenOf(c);
@@ -209,7 +283,10 @@ export function createApp(options: AppOptions): Hono {
   // MCP over HTTP: the same tools as `portal-2 mcp`, for the session of the token.
   app.all('/mcp', async (c) => {
     const token = tokenOf(c);
-    if (token === null || !sessions.has(token)) return sendError(c, 'token_invalido');
+    if (token === null || !sessions.has(token)) {
+      c.header('WWW-Authenticate', oauth.wwwAuthenticate);
+      return sendError(c, 'token_invalido');
+    }
     return mcp.fetch(c.req.raw, { authInfo: { token, clientId: 'portal-2', scopes: [] } });
   });
 
@@ -217,6 +294,7 @@ export function createApp(options: AppOptions): Hono {
 
   app.notFound((c) => sendError(c, 'nao_encontrado'));
   app.onError((error, c) => {
+    if (error instanceof OAuthError) return sendError(c, 'parametro_invalido', apiError('parametro_invalido', error.message));
     const { status, body, internal } = toApiError(error);
     if (internal) log?.(`erro interno em ${c.req.method} ${c.req.path}: ${error.message}`);
     return c.json(body, status);

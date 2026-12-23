@@ -21,8 +21,9 @@ export interface OpenApiOptions {
 }
 
 const API_DESCRIPTION = [
-  'API somente leitura para os seus dados do Portal do Aluno do SENAI. Ela roda no seu computador ' +
-    '(`portal-2 serve`) e fala com o portal usando a sua conta. Nenhum outro servidor participa.',
+  'API somente leitura para os seus dados do Portal do Aluno do SENAI. O servidor que mostra esta página entra ' +
+    'no portal com a sua conta e organiza as respostas. Ele pode rodar no seu computador (`portal-2 serve`) ou ' +
+    'hospedado; hospedado, a senha e os dados passam por ele.',
   '**Autenticação:** entre com o usuário e a senha do portal na interface, ou envie `POST /sessao` com ' +
     '`{"usuario", "senha"}` em JSON (e `"lembrar": true` para a sessão durar 30 dias). A resposta traz um ' +
     'token; envie-o como `Authorization: Bearer <token>`. Cada login abre uma sessão; `DELETE /sessao` a encerra.',
@@ -45,7 +46,7 @@ function operationDescription(operation: Operation): string {
     alert(
       'info',
       'De onde vêm os dados',
-      `O servidor local chama ${upstream} no portal. A resposta vai do portal para o seu computador e para mais nenhum lugar.`,
+      `O servidor chama ${upstream} no portal, organiza a resposta e a entrega só a quem pediu. Nada é gravado.`,
     ),
   ].join('\n\n');
 }

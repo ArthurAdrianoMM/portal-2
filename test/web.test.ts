@@ -133,12 +133,17 @@ describe('routes', () => {
   it('round-trips operation, login and document routes', () => {
     for (const route of [
       { kind: 'inicio' },
+      { kind: 'painel', aba: 'notas' },
+      { kind: 'painel', aba: 'aulas' },
+      { kind: 'entrar', voltar: '#/painel/faltas' },
       { kind: 'operacao', id: 'listarNotas' },
       { kind: 'entrar', voltar: '#/' },
       { kind: 'entrar', voltar: '#/operacao/listarNotas' },
       { kind: 'entrar', voltar: '#/termos' },
       { kind: 'documento', id: 'termos' },
       { kind: 'documento', id: 'privacidade' },
+      { kind: 'conectar' },
+      { kind: 'autorizar', pedido: 'client_id=https%3A%2F%2Fclaude.ai%2Fx&state=a%2Bb' },
     ] as const) {
       expect(parseRoute(routeHref(route))).toEqual(route);
     }

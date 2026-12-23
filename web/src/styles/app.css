@@ -371,6 +371,7 @@ kbd {
 
 .search {
   flex: 1 1 280px;
+  min-width: 0;
   display: flex;
   align-items: center;
   gap: 10px;
@@ -401,6 +402,14 @@ kbd {
   border: 1px solid var(--line-strong);
   border-radius: 5px;
   padding: 1px 6px;
+}
+.topbar__nav {
+  display: flex;
+  gap: 4px;
+}
+.topbar__nav .nav-item {
+  min-height: 44px;
+  padding: 0 14px;
 }
 .topbar__actions {
   display: flex;
@@ -1046,6 +1055,41 @@ kbd {
   font-size: 14px;
   color: var(--text-4);
 }
+/* The steps to connect an assistant. */
+.step ol {
+  margin: 0;
+  padding-left: 20px;
+  font-size: 14px;
+  color: var(--text-4);
+}
+.step li + li {
+  margin-top: 6px;
+}
+.apps {
+  margin: 0;
+  padding: 4px 20px;
+  list-style: none;
+}
+.apps li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 0;
+}
+.apps li + li {
+  border-top: 1px solid var(--line-soft);
+}
+.apps li > span {
+  display: flex;
+  flex-direction: column;
+  font-size: 14px;
+}
+.apps strong {
+  font-weight: 500;
+  color: var(--text-1);
+}
 .step .terminal {
   margin-top: auto;
 }
@@ -1140,6 +1184,8 @@ kbd {
   background: var(--hover-bg);
 }
 .index__route code {
+  min-width: 0;
+  overflow-wrap: anywhere;
   font-size: 13px;
   color: var(--text-1);
 }
@@ -1232,6 +1278,17 @@ kbd {
   width: 36px;
   height: 36px;
   font-size: 13px;
+}
+.avatar--xl {
+  width: 72px;
+  height: 72px;
+  font-size: 24px;
+}
+.avatar__photo {
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+  object-fit: cover;
 }
 .avatar--blank {
   background: rgb(var(--neutral-rgb) / 0.4);
@@ -1567,6 +1624,35 @@ kbd {
   margin-top: 1px;
 }
 
+/* ── Connecting an app ───────────────────────────────────── */
+
+.consent {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+  padding-left: 20px;
+  font-size: 14px;
+  color: var(--text-3);
+}
+.consent__actions {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.link {
+  padding: 0;
+  background: none;
+  border: none;
+  font: inherit;
+  color: var(--text-3);
+  text-decoration: underline;
+  cursor: pointer;
+}
+.link:hover {
+  color: var(--text-1);
+}
+
 .spin {
   animation: spin 0.8s linear infinite;
 }
@@ -1615,6 +1701,17 @@ kbd {
   }
 }
 
+/* Tablets: make room for the menu in one line. */
+@media (max-width: 1080px) {
+  .topbar .brand__version,
+  .search kbd {
+    display: none;
+  }
+  .search {
+    flex-basis: 100px;
+  }
+}
+
 @media (max-width: 760px) {
   .login {
     flex-direction: column;
@@ -1649,6 +1746,17 @@ kbd {
     /* Not sticky here, but still positioned so the account menu stacks above the page. */
     position: relative;
     padding: 12px 16px;
+  }
+  /* The logo and the account in the first line, then the menu. */
+  .topbar__nav {
+    order: 1;
+    flex: 1 0 100%;
+  }
+  .search {
+    order: 2;
+  }
+  .topbar--home .search {
+    display: none;
   }
   .content {
     padding: 28px 16px 56px;

@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { SESSION_COOKIE, createApp } from '../src/http/app.js';
+import { MAX_PER_USER } from '../src/http/login-limit.js';
 import { SessionFile } from '../src/http/session-file.js';
 import { Sessions } from '../src/http/sessions.js';
 import { defineFileOperation, defineOperation, type Operation } from '../src/operations/index.js';
@@ -133,6 +134,15 @@ describe('login', () => {
     const res = await login({ usuario: USER, senha: 'errada' });
     expect(res.status).toBe(401);
     expect(await res.json()).toMatchObject({ erro: 'login_falhou' });
+    expect((await authed('/api/periodos')).status).toBe(200);
+  });
+
+  it('stops repeated wrong passwords with 429, and keeps the open sessions', async () => {
+    const { login, authed } = setup();
+    for (let i = 0; i < MAX_PER_USER; i++) expect((await login({ usuario: USER, senha: 'errada' })).status).toBe(401);
+    const res = await login({ usuario: USER, senha: PASSWORD });
+    expect(res.status).toBe(429);
+    expect(await res.json()).toMatchObject({ erro: 'muitas_tentativas' });
     expect((await authed('/api/periodos')).status).toBe(200);
   });
 

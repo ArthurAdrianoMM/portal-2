@@ -4,8 +4,8 @@
  *
  * Transport-neutral: it never holds a session. Each tool call asks `session`
  * for one, so the same server serves stdio (one student, credentials from the
- * environment), HTTP (the session behind a bearer token) or, later, a remote
- * server (the session of the user named by an OAuth token). See docs/MCP.md.
+ * environment) and HTTP (the session behind the request's token, whether the
+ * person copied it or an app got it through OAuth). See docs/MCP.md.
  */
 import { McpServer } from '@modelcontextprotocol/server';
 import type { PortalSession } from '../core/index.js';
@@ -31,6 +31,8 @@ export interface McpDeps {
   /** Where unexpected errors go. Never stdout, which carries the protocol on stdio. */
   log?: (line: string) => void;
   operations?: readonly Operation[];
+  /** `_meta` for every tool: what a transport tells clients about them. */
+  toolMeta?: Record<string, unknown>;
 }
 
 export const SERVER_INFO = {
@@ -42,13 +44,14 @@ export const SERVER_INFO = {
 };
 
 export function createMcpServer(deps: McpDeps): McpServer {
-  const { session, log = (line: string) => console.error(line) } = deps;
+  const { session, toolMeta, log = (line: string) => console.error(line) } = deps;
   const operations = deps.operations ?? allOperations;
   const rewrite = pathsToTools(operations);
   const server = new McpServer(SERVER_INFO, { instructions: INSTRUCTIONS });
 
   for (const operation of operations) {
-    server.registerTool(operation.id, toolConfig(operation, rewrite), async (args) => {
+    const config = { ...toolConfig(operation, rewrite), ...(toolMeta ? { _meta: toolMeta } : {}) };
+    server.registerTool(operation.id, config, async (args) => {
       try {
         // The SDK has validated `args` already; the run validates again, as the HTTP routes do. Both are pure.
         if (isFileOperation(operation)) {

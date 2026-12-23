@@ -34,7 +34,7 @@ The MCP server should be:
                      └──────────────▲───────────────────────────┘
                                     │ session: () => Promise<PortalSession>
          ┌──────────────────────────┼───────────────────────────────┐
-  Phase 1: stdio             Phase 2: /mcp on serve          Next: OAuth on the same /mcp,
+  Phase 1: stdio             Phase 2: /mcp on serve          Phase 3: OAuth on the same /mcp,
   envSession(env)            sessions.resolve(token)         handing out ordinary tokens
   serveStdio(factory)        createMcpHandler(factory)       (docs/HOSTING.md, step 3)
 ```
@@ -47,7 +47,7 @@ The MCP server should be:
 |---|---|
 | stdio (phase 1) | The one session made from `PORTAL_ALUNO_USER` and `PORTAL_ALUNO_PASSWORD`. |
 | `/mcp` on `serve`, local or hosted (phase 2) | The session of the request's token: `sessions.resolve(token)`, the same lookup the API routes use. |
-| OAuth (next) | The same: OAuth only hands out ordinary session tokens ([HOSTING.md](HOSTING.md)). |
+| OAuth (phase 3) | The same: OAuth only hands out ordinary session tokens ([HOSTING.md](HOSTING.md)). |
 
 The SDK's HTTP handler builds a fresh `McpServer` per request from a factory, so the factory's closure captures that request's identity. `createMcpServer` stays the same in all three.
 
@@ -132,9 +132,9 @@ test/mcp.test.ts
 
 `serve`, local or hosted, answers MCP at `/mcp` (Streamable HTTP, stateless) behind the same protections as the API: the Host check, the Origin check, and a session. The route checks the token (`401 token_invalido` without one, before anything reaches the portal); then each request's server resolves the session from it with `sessions.resolve(token)`. Clients send the token of a session opened on the web app, usually a remembered one, which lasts 30 days. Tested with 2025-era clients and clients pinned to 2026-07-28.
 
-### Next: OAuth, for Claude.ai and ChatGPT
+### Phase 3: OAuth, for Claude and ChatGPT (done)
 
-The hosted server is the same `serve` ([HOSTING.md](HOSTING.md)), and its `/mcp` already works for clients that send a header. Claude.ai and ChatGPT can't send one; they connect through OAuth. OAuth ends on the same login page and hands out an ordinary session token, so nothing in `src/mcp` changes. It is step 3 of [HOSTING.md](HOSTING.md#3-oauth-for-claudeai-and-chatgpt).
+The same `/mcp`, with a login page instead of a header. OAuth hands out an ordinary session token, so `src/mcp` knows nothing about it, except that the HTTP transport passes `toolMeta`: the `securitySchemes` ChatGPT reads from each tool. Design: [HOSTING.md](HOSTING.md#3-oauth-for-claude-and-chatgpt-done).
 
 ## Credentials
 

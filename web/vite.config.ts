@@ -15,8 +15,8 @@ export default defineConfig({
     emptyOutDir: true,
   },
   server: {
-    // The API, MCP and health live on the server: forward them. It accepts requests that change
+    // The API, MCP, OAuth and health live on the server: forward them. It accepts requests that change
     // something only from its own origin, so the proxy presents that origin.
-    proxy: { '^/(api|mcp|health)(/|$)': { target: API_TARGET, changeOrigin: true, headers: { origin: API_TARGET } } },
+    proxy: { '^/(api|mcp|health|oauth|\\.well-known)(/|$)': { target: API_TARGET, changeOrigin: true, headers: { origin: API_TARGET } } },
   },
 });

@@ -19,12 +19,13 @@ More: what the portal exposes, [ENDPOINTS.md](ENDPOINTS.md) · the MCP server, [
 - [x] Operations: `/eu`, `/eu/foto`, `/periodos`, `/disciplinas`, `/notas`, `/faltas`, `/faltas/aulas`, `/horario`, `/aulas`, `/disciplinas/{idTurmaDisc}/aulas`, `/disciplinas/{idTurmaDisc}/aulas/{idPlanoAula}`, `/disciplinas/{idTurmaDisc}/etapas`, `/calendario`, `/grade-curricular`, `/materiais`, `/disciplinas/{idTurmaDisc}/materiais`, `/materiais/{idMaterial}/arquivo`, `/avaliacoes-institucionais` (`src/operations`)
 - [x] OpenAPI 3.1 document generated from the operations ([openapi.json](openapi.json))
 - [x] One server (`portal-2 serve`): the web app at `/`, the API under `/api`, MCP at `/mcp`
+- [x] Início in the web app: grades (what is needed to pass), absences (how many are left) and lessons by week or month, with values you can change to simulate
 - [x] Web app with the API docs and "testar", built from `openapi.json` (`web/`)
 - [x] Sessions in a cookie or a bearer; "Lembrar de mim" keeps one for 30 days, the password encrypted by its own token
 - [x] MCP server, over stdio (`portal-2 mcp`) and HTTP (`/mcp`)
 - [x] Hosting with Docker and a Cloudflare Tunnel, live at [portal2.arthuradriano.com](https://portal2.arthuradriano.com)
-- [ ] OAuth, so Claude.ai and ChatGPT can connect ([docs/HOSTING.md](docs/HOSTING.md#3-oauth-for-claudeai-and-chatgpt), step 3)
-- [ ] Hardening: Turnstile and limits on failed logins (step 4)
+- [x] OAuth, so Claude, Claude Code and ChatGPT connect with a login page ([docs/HOSTING.md](docs/HOSTING.md#3-oauth-for-claude-and-chatgpt-done), step 3)
+- [x] Limits on refused logins, per user and per address ([step 4](docs/HOSTING.md#4-hardening))
 
 ## Use it online
 
@@ -74,6 +75,22 @@ Token:      …
 ## Use with AI agents (MCP)
 
 Every operation of the API is also an [MCP](https://modelcontextprotocol.io) tool that Claude, Codex, Cursor, VS Code and other agents can call. Every tool only reads, and says so to the client (`readOnlyHint`), so most clients run them without asking each time.
+
+### Online, with a login (Claude, Claude Code, ChatGPT)
+
+Nothing to install and no token to copy. Give the app this address:
+
+```
+https://portal2.arthuradriano.com/mcp
+```
+
+It opens the login page; log in with your portal account and click "Permitir". The app never gets your password, and stays connected for 30 days or until you disconnect it on the [Conectar](https://portal2.arthuradriano.com/#/conectar) page.
+
+- **Claude:** on a computer, add a custom connector at [claude.ai/customize/connectors](https://claude.ai/customize/connectors). It then works in the desktop and mobile apps too.
+- **ChatGPT:** at [chatgpt.com/plugins](https://chatgpt.com/plugins), **+**, "Add custom MCP server". OpenAI documents this for Business, Enterprise and Edu; other plans may not show it.
+- **Claude Code:** `claude mcp add --transport http portal-2 https://portal2.arthuradriano.com/mcp`, then `/mcp` to log in.
+
+Only these three can use the login page. Other apps send a token ([below](#over-http-with-a-token)).
 
 ### On your computer (stdio)
 
@@ -135,17 +152,15 @@ Add `"--period", "2026S1"` after `"mcp"` to answer about another enrollment by d
 
 Except for Claude Desktop and VS Code, the client keeps the password in its config file, in plain text. That file is yours, and nothing in this project writes it.
 
-### Over HTTP (`/mcp`)
+### Over HTTP, with a token
 
-The server, online or on your computer, also answers MCP at `/mcp`, for the session of a token. Log in on the web app with "Lembrar de mim", so the session lasts 30 days, and copy its token ("Copiar token"):
+Apps that let you set a header can use `/mcp`, online or on your computer, with the token of a session. Log in on the web app with "Lembrar de mim", so the session lasts 30 days, and copy its token ("Copiar token"):
 
 ```sh
 claude mcp add --transport http portal-2 https://portal2.arthuradriano.com/mcp --header "Authorization: Bearer <token>"
 ```
 
 With `serve` running locally, use `http://127.0.0.1:4321/mcp` instead. Clients that take JSON use `{"type": "http", "url": "…/mcp", "headers": {"Authorization": "Bearer <token>"}}`. Logging out on the web app ends that session, for the client too.
-
-Claude.ai and ChatGPT on the web can't send a header, so they need OAuth, which isn't built yet ([step 3](docs/HOSTING.md#3-oauth-for-claudeai-and-chatgpt)).
 
 ## Hosting your own
 
@@ -166,7 +181,9 @@ The same server runs on any machine with Docker: `docker compose up -d`, behind 
 The same protections apply locally and hosted ([docs/HOSTING.md](docs/HOSTING.md#protections-the-same-everywhere)).
 
 - Locally, it listens on `127.0.0.1` only. `HOST` changes that, for a container.
-- Every API route and `/mcp` need a session: the web app's cookie, or a token as `Authorization: Bearer`. `/`, `/api/openapi.json` and `/health` don't, and none of them carry personal data.
+- Every API route and `/mcp` need a session: the web app's cookie, or a token as `Authorization: Bearer`. `/`, `/api/openapi.json`, `/health` and the OAuth login don't, and none of them carry personal data.
+- An app connects only after you log in and click "Permitir", and only apps on a fixed list can ask ([docs/HOSTING.md](docs/HOSTING.md#3-oauth-for-claude-and-chatgpt-done)). Each gets a session of its own, which can't connect other apps or extend itself.
+- After 5 refused logins of one user, or 30 from one address (behind Cloudflare), new logins wait up to 15 minutes. Open sessions keep working.
 - Requests that change something (logging in or out, `/mcp`) are refused when their `Origin` is another site, so a page open in the browser can't log you in or out, or use your session. The login takes JSON only.
 - It answers only when the `Host` header is its own address (`127.0.0.1:<port>` or `localhost:<port>` locally, the host of `PUBLIC_URL` when hosted), which blocks DNS-rebinding attacks.
 - It sends no CORS headers, so other sites open in your browser can't read its responses.
@@ -255,13 +272,15 @@ src/
   api/           what the HTTP and MCP adapters share: error bodies, JSON Schema
   operations/    one file per endpoint of this API: docs, schemas, handler
   openapi/       builds the OpenAPI document from the operations
-  http/          the server (Hono): web app, /api routes, sessions (cookie or bearer; remembered ones
+  http/          the server (Hono): web app, /api routes, OAuth for apps, login limit, sessions (cookie or bearer; remembered ones
                  saved encrypted), /mcp, errors (docs/HOSTING.md)
   mcp/           the MCP server: operations as tools, results, the stdio session (docs/MCP.md)
   cli/           `portal-2` command (serve, mcp), update check and terminal prompts
   env.ts         what the commands read from the environment: credentials, HOST, PORT, PUBLIC_URL, data folder
-web/             the web app (React + Vite). Reads /api/openapi.json; knows nothing else about the API
-  src/lib/       pure logic: spec model, Markdown subset, fields, samples, search (tested in test/web.test.ts)
+web/             the web app (React + Vite). The docs read /api/openapi.json and know nothing else about the API; the Início page
+                 (src/components/home/) reads the student's routes
+  src/lib/       pure logic: spec model, Markdown subset, fields, samples, search (tested in test/web.test.ts); the grade,
+                 absence and lesson rules of the Início page (test/home.test.ts)
   src/content/   the Termos de uso and the Política de privacidade: change them when what the server does changes
   src/components/
 scripts/         dev runner (try.ts), shape probe (probe.ts), openapi.json writer, fake-portal servers (fake-serve.ts,

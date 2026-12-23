@@ -83,6 +83,13 @@ export function Sidebar({ model, route, results, connection }: SidebarProps) {
         <a className="nav-item" href="#/" {...(route.kind === 'inicio' ? { 'aria-current': 'page' as const } : {})}>
           Comece aqui
         </a>
+        <a
+          className="nav-item"
+          href={routeHref({ kind: 'conectar' })}
+          {...(route.kind === 'conectar' ? { 'aria-current': 'page' as const } : {})}
+        >
+          Conectar assistentes de IA
+        </a>
       </div>
 
       {results ? (

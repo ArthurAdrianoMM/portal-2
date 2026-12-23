@@ -1,4 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
+import { AuthorizePage } from './components/AuthorizePage';
+import { ConnectPage } from './components/ConnectPage';
+import { HomePage } from './components/home/HomePage';
 import { LegalPage } from './components/LegalPage';
 import { LoginPage } from './components/LoginPage';
 import { OperationPage } from './components/OperationPage';
@@ -9,6 +12,7 @@ import { LEGAL } from './content/legal';
 import { searchOperations } from './lib/search';
 import { buildModel, type DocModel, type OpenApiDocument } from './lib/spec';
 import { API, routeHref, useConnection, useRoute } from './state';
+import { usePhoto } from './usePhoto';
 
 /** The OpenAPI document the server generates from the operations. */
 const SPEC_URL = `${API}/openapi.json`;
@@ -19,6 +23,12 @@ export function App() {
   const [query, setQuery] = useState('');
   const route = useRoute();
   const connection = useConnection();
+  const photo = usePhoto(connection.state === 'conectado' ? connection.token : '');
+
+  // The bare address opens on the student's own page; `#/` is the docs.
+  useEffect(() => {
+    if (connection.state === 'conectado' && !location.hash) location.replace(routeHref({ kind: 'painel', aba: 'notas' }));
+  }, [connection.state, connection.token]);
 
   useEffect(() => {
     fetch(SPEC_URL, { cache: 'no-store' })
@@ -38,12 +48,18 @@ export function App() {
   const operation = model && route.kind === 'operacao' ? model.operations.find((op) => op.id === route.id) : undefined;
 
   const legal = route.kind === 'documento' ? route.id : null;
-  const isLogin = route.kind === 'entrar';
+  const { kind } = route;
   useEffect(() => {
-    const page = isLogin ? 'Entrar' : legal ? LEGAL[legal].title : operation?.summary;
+    const page =
+      kind === 'entrar' ? 'Entrar'
+      : kind === 'painel' ? 'Início'
+      : kind === 'conectar' ? 'Conectar'
+      : kind === 'autorizar' ? 'Conectar um app'
+      : legal ? LEGAL[legal].title
+      : operation?.summary;
     document.title = page ? `${page} · Portal 2` : 'Portal 2';
     window.scrollTo(0, 0);
-  }, [operation, isLogin, legal]);
+  }, [operation, kind, legal]);
 
   if (loadError) {
     return (
@@ -69,39 +85,56 @@ export function App() {
     );
   }
 
+  if (route.kind === 'autorizar') {
+    return (
+      <AuthorizePage title={model.title} version={model.version} connection={connection} pedido={route.pedido} />
+    );
+  }
+
   return (
     <>
       <TopBar
         title={model.title}
         version={model.version}
         query={query}
-        onQuery={setQuery}
+        onQuery={(text) => {
+          setQuery(text);
+          // The results show in the menu of the docs.
+          if (text.trim() && route.kind === 'painel') location.hash = routeHref({ kind: 'inicio' });
+        }}
         onSubmitQuery={() => {
           const first = results?.[0];
           if (first) location.hash = routeHref({ kind: 'operacao', id: first.id });
         }}
         connection={connection}
+        photo={photo}
         route={route}
       />
-      <div className="layout">
-        <Sidebar model={model} route={route} results={results} connection={connection.state} />
-        <main className="content">
-          {legal ? (
-            <LegalPage id={legal} />
-          ) : operation ? (
-            <OperationPage key={operation.id} model={model} operation={operation} connection={connection} />
-          ) : route.kind === 'operacao' ? (
-            <div className="screen-message">
-              <h1>Endpoint não encontrado</h1>
-              <p>
-                <a href="#/">Voltar para o início</a>
-              </p>
-            </div>
-          ) : (
-            <StartPage model={model} />
-          )}
-        </main>
-      </div>
+      {route.kind === 'painel' ? (
+        <HomePage connection={connection} tab={route.aba} photo={photo} />
+      ) : (
+        <div className="layout">
+          <Sidebar model={model} route={route} results={results} connection={connection.state} />
+          <main className="content">
+            {legal ? (
+              <LegalPage id={legal} />
+            ) : route.kind === 'conectar' ? (
+              <ConnectPage model={model} connection={connection} />
+            ) : operation ? (
+              <OperationPage key={operation.id} model={model} operation={operation} connection={connection} />
+            ) : route.kind === 'operacao' ? (
+              <div className="screen-message">
+                <h1>Endpoint não encontrado</h1>
+                <p>
+                  <a href="#/">Voltar para o início</a>
+                </p>
+              </div>
+            ) : (
+              <StartPage model={model} />
+            )}
+          </main>
+        </div>
+      )}
     </>
   );
 }

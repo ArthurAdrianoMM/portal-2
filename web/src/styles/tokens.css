@@ -53,4 +53,13 @@
   --ease-out: cubic-bezier(0.2, 0, 0, 1);
   --radius: 14px;
   --radius-sm: 8px;
+  /* One color per class in the lessons calendar, behind --bg text. */
+  --subject-1: #6fa8ec;
+  --subject-2: #5cc8c0;
+  --subject-3: #b79bf0;
+  --subject-4: #f0a06a;
+  --subject-5: #ec8fb8;
+  --subject-6: #a9cc6a;
+  --subject-7: #d9b6a0;
+  --subject-8: #a7b4cc;
 }
