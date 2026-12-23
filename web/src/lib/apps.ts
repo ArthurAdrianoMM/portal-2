@@ -17,7 +17,8 @@ export interface AppRequest {
 
 export type Result<T> = { ok: true; data: T } | { ok: false; erro: string | null; mensagem: string };
 
-async function call<T>(path: string, init: RequestInit = {}): Promise<Result<T>> {
+/** One request to the API, with failures as a result instead of a thrown error. */
+export async function call<T>(path: string, init: RequestInit = {}): Promise<Result<T>> {
   try {
     const res = await fetch(`/api${path}`, { cache: 'no-store', ...init });
     const body = (res.status === 204 ? null : await res.json()) as (T & { erro?: string; mensagem?: string }) | null;

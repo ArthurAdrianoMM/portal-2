@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import type { Connection } from '../state';
+import { routeHref, type Connection } from '../state';
 import { ArrowRightIcon, EyeIcon, EyeOffIcon, LockIcon, ShieldIcon, SpinnerIcon, UserIcon } from './Icons';
 import { LoginLayout } from './LoginLayout';
 
@@ -14,6 +14,10 @@ interface LoginPageProps {
 }
 
 export function LoginPage({ title, version, connection, voltar, app }: LoginPageProps) {
+  // The student's own page needs a login, so it is no place to go without one, and the best one to go with it.
+  const withoutAccount = voltar.startsWith('#/painel') ? '#/' : voltar;
+  const afterLogin = voltar === '#/' ? routeHref({ kind: 'painel', aba: 'notas' }) : voltar;
+
   const [showPassword, setShowPassword] = useState(false);
   const [remember, setRemember] = useState(false);
   const [sending, setSending] = useState(false);
@@ -27,17 +31,17 @@ export function LoginPage({ title, version, connection, voltar, app }: LoginPage
     const problem = await connection.login(String(form.get('usuario') ?? ''), String(form.get('senha') ?? ''), remember);
     setSending(false);
     if (problem) setError(problem);
-    else location.hash = voltar;
+    else location.hash = afterLogin;
   }
 
   return (
     <LoginLayout
       title={title}
       version={version}
-      home={app ? '#/' : voltar}
+      home={app ? '#/' : withoutAccount}
       corner={
         !app && (
-          <a className="login__skip" href={voltar}>
+          <a className="login__skip" href={withoutAccount}>
             Seguir sem conta
             <ArrowRightIcon />
           </a>
@@ -48,7 +52,7 @@ export function LoginPage({ title, version, connection, voltar, app }: LoginPage
         <h1>Entrar</h1>
         <p>
           Use o mesmo usuário e senha do Portal do Aluno para{' '}
-          {app ? `conectar o ${app}` : 'testar os endpoints com seus dados'}.
+          {app ? `conectar o ${app}` : 'ver suas notas, faltas e aulas'}.
         </p>
       </header>
 

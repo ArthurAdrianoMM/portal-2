@@ -51,7 +51,7 @@ let linkToken: string | null = null;
 export function captureTokenFromHash(): string | null {
   const match = /[#&]token=([^&]+)/.exec(location.hash);
   if (!match) return null;
-  history.replaceState(null, '', `${location.pathname}${location.search}#/`);
+  history.replaceState(null, '', `${location.pathname}${location.search}`);
   linkToken = decodeURIComponent(match[1]!);
   return linkToken;
 }
@@ -228,7 +228,7 @@ export function useConnection(): Connection {
 
 // ── Route ───────────────────────────────────────────────────────────
 
-export { loginHref, parseRoute, routeHref, type Route } from './lib/route';
+export { loginHref, parseRoute, routeHref, type HomeTab, type Route } from './lib/route';
 
 function subscribeHash(onChange: () => void): () => void {
   window.addEventListener('hashchange', onChange);

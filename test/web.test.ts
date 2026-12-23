@@ -133,6 +133,9 @@ describe('routes', () => {
   it('round-trips operation, login and document routes', () => {
     for (const route of [
       { kind: 'inicio' },
+      { kind: 'painel', aba: 'notas' },
+      { kind: 'painel', aba: 'aulas' },
+      { kind: 'entrar', voltar: '#/painel/faltas' },
       { kind: 'operacao', id: 'listarNotas' },
       { kind: 'entrar', voltar: '#/' },
       { kind: 'entrar', voltar: '#/operacao/listarNotas' },

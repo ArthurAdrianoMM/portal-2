@@ -14,6 +14,62 @@ import { CONTEXTS, contextRoute, createFakePortal } from '../test/support/fake-p
 /** An academic route that answers the same for every enrollment, so `periodo` works. */
 const academic = (data: unknown) => contextRoute(Object.fromEntries(CONTEXTS.map((c) => [c.IDCONTEXTOALUNO, data])));
 
+const STAGES = ['1 - AV 1 / AV QT 1', '2 - AV 2 / AV QT 2', '3 - AV 3 / AV QT 3', '4 - EDAG'];
+const TERM = { start: '2026-08-03', end: '2026-12-18' };
+const PLACE = { PREDIO: 'PRD1 - Prédio 1', BLOCO: '1 - Bloco A' };
+
+interface DemoClass {
+  id: number;
+  code: string;
+  name: string;
+  hours: number;
+  /** In the order of STAGES. */
+  grades: (string | null)[];
+  absences: number;
+  room: string;
+  /** Portal weekday and index in SHIFTS. */
+  times: [weekday: number, shift: number][];
+  content: string;
+  homework?: string;
+  subclass?: string;
+}
+
+/** Classes in different situations: one grade missing, passed, in the final, just started, close to the limit of absences. */
+const CLASSES: DemoClass[] = [
+  { id: 48213, code: 'PW2', name: 'Programação Web II', hours: 60, grades: ['9,7', null, '5,3', '8'], absences: 6, room: 'LAB3 - Laboratório 3', times: [[2, 1], [4, 1]], content: 'Rotas e middlewares no servidor.', homework: 'Terminar o exercício 3.' },
+  { id: 48230, code: 'BD1', name: 'Banco de Dados I', hours: 60, grades: ['8', '7,5', '8', '9'], absences: 2, room: 'LAB1 - Laboratório 1', times: [[2, 2], [5, 1]], content: 'Normalização: 1FN a 3FN.', subclass: 'SUBTURMA C' },
+  { id: 48240, code: 'ES1', name: 'Engenharia de Software', hours: 60, grades: ['9,7', '2', '5,3', '8'], absences: 15, room: 'S12 - Sala 12', times: [[3, 1], [5, 2]], content: 'Testes e integração contínua.' },
+  { id: 48251, code: 'PIN', name: 'Práticas Integradas', hours: 90, grades: ['8,5'], absences: 8, room: 'OF2 - Oficina 2', times: [[3, 2], [4, 2], [6, 1]], content: 'Acompanhamento dos projetos.' },
+  { id: 48262, code: 'EST', name: 'Estatística Aplicada', hours: 30, grades: ['4', '5,5', null, '7'], absences: 0, room: 'S08 - Sala 8', times: [[7, 0]], content: 'Distribuição normal.' },
+];
+
+/** Two lessons of 50 minutes per shift: Saturday morning, and the two of an evening. */
+const SHIFTS = [
+  [['08:00', '08:50'], ['08:50', '09:40']],
+  [['18:30', '19:20'], ['19:20', '20:10']],
+  [['20:20', '21:10'], ['21:10', '22:00']],
+] as const;
+
+/** The weekly timetable, one entry per lesson. `weekday` is the portal's: 1 is Sunday. */
+const SLOTS = CLASSES.flatMap((c) => c.times.flatMap(([weekday, shift]) => SHIFTS[shift]!.map(([start, end]) => ({ class: c, weekday, start, end })))).map((slot, i) => ({ ...slot, id: 90121 + i }));
+
+/** The lessons of the lesson plan between two days, both included. */
+function lessonsBetween(from: string, to: string) {
+  const lessons = [];
+  for (const day = new Date(`${from}T12:00:00Z`); day.toISOString().slice(0, 10) <= to; day.setUTCDate(day.getUTCDate() + 1)) {
+    const date = day.toISOString().slice(0, 10);
+    if (date < TERM.start || date > TERM.end) continue;
+    for (const s of SLOTS.filter((slot) => slot.weekday === day.getUTCDay() + 1)) {
+      lessons.push({
+        IDHORARIOTURMA: s.id, DIASEMANA: s.weekday, HORAINICIAL: s.start, HORAFINAL: s.end, ...PLACE, SALA: s.class.room, DATA: `${date}T00:00:00`, AULA: null, IDTURMADISC: s.class.id,
+        CONTEUDO: s.class.content, CONTEUDOEFETIVO: null, LICAOCASA: s.class.homework ?? null, CODTURMA: 'DS-2026-A', CODDISC: s.class.code, NOMEDISC: s.class.name, CODSUBTURMA: '',
+        CONFIRMADO: 'N', IDPLANOAULA: Number(`${date.slice(5).replace('-', '')}${s.id}`), TIPOAULA: 'P', URLAULAONLINE: null, OBSERVACAO: null,
+      });
+    }
+  }
+  return lessons;
+}
+
 /** The fake portal with made-up data for every operation. */
 export function createDemoPortal() {
   return createFakePortal({
@@ -23,21 +79,21 @@ export function createDemoPortal() {
         { CODPERLET: '2026S1', IDPERLET: 1017 },
         { CODPERLET: '2025S2', IDPERLET: 988 },
       ]),
-      'TOTVSEducacional/DisciplinasAlunoPeriodoLetivo': academic([
-        { IDTURMADISC: 48213, CODDISC: 'PW2', NOME: 'Programação Web II', CODTURMA: 'DS-2026-A', CODSUBTURMA: '', IDPERLET: 1042, CODSTATUS: 1, DESCRICAO: 'Cursando' },
-        { IDTURMADISC: 48230, CODDISC: 'BD1', NOME: 'Banco de Dados I', CODTURMA: 'DS-2026-A', CODSUBTURMA: 'SUBTURMA C', IDPERLET: 1042, CODSTATUS: 1, DESCRICAO: 'Cursando' },
-      ]),
+      'TOTVSEducacional/DisciplinasAlunoPeriodoLetivo': academic(
+        CLASSES.map((c) => ({ IDTURMADISC: c.id, CODDISC: c.code, NOME: c.name, CODTURMA: 'DS-2026-A', CODSUBTURMA: c.subclass ?? '', IDPERLET: 1042, CODSTATUS: 1, DESCRICAO: 'Cursando' })),
+      ),
       'TOTVSEducacional/NotaEtapa': academic({
-        Notas: [
-          { IDTURMADISC: 48213, CODDISC: 'PW2', DISCIPLINA: 'Programação Web II', CODTURMA: 'DS-2026-A', SITUACAO: 'Cursando', '1 - AV 1 / AV QT 1': '8,5', '2 - AV 2 / AV QT 2': null },
-          { IDTURMADISC: 48230, CODDISC: 'BD1', DISCIPLINA: 'Banco de Dados I', CODTURMA: 'DS-2026-A', SITUACAO: 'Cursando', '1 - AV 1 / AV QT 1': '7', '2 - AV 2 / AV QT 2': 'A' },
-        ],
+        Notas: CLASSES.map((c) => ({
+          IDTURMADISC: c.id, CODDISC: c.code, DISCIPLINA: c.name, CODTURMA: 'DS-2026-A', SITUACAO: 'Cursando',
+          ...Object.fromEntries(STAGES.map((stage, i) => [stage, c.grades[i] ?? null])),
+        })),
       }),
       'TOTVSEducacional/FaltaEtapa': academic({
-        FaltasEtapa: [
-          { Filial: 'Unidade Exemplo', CODTURMA: 'DS-2026-A', CODDISC: 'PW2', Disciplina: 'Programação Web II', 'Situação': 'Matriculado', '0 - Faltas': '2', PERCENTUAL: 2.78, IDTURMADISC: 48213, SITUACAOFALTAS: 1 },
-          { Filial: 'Unidade Exemplo', CODTURMA: 'DS-2026-A', CODDISC: 'BD1', Disciplina: 'Banco de Dados I', 'Situação': 'Matriculado', '0 - Faltas': '1', PERCENTUAL: 1.39, IDTURMADISC: 48230, SITUACAOFALTAS: 1 },
-        ],
+        FaltasEtapa: CLASSES.map((c) => ({
+          Filial: 'Unidade Exemplo', CODTURMA: 'DS-2026-A', CODDISC: c.code, Disciplina: c.name, 'Situação': 'Matriculado',
+          // The percentage is over all the lessons, 50 minutes each (ENDPOINTS.md 4.7).
+          '0 - Faltas': String(c.absences), PERCENTUAL: Number(((c.absences / (c.hours * 1.2)) * 100).toFixed(2)), IDTURMADISC: c.id, SITUACAOFALTAS: 4,
+        })),
       }),
       // The fake ignores dataDe/dataAte and always answers with these rows.
       'TOTVSEducacional/Aluno/Falta/Aula': academic({
@@ -53,10 +109,10 @@ export function createDemoPortal() {
           { DIASEMANA: '0', HORAINICIAL: '18:30', HORAFINAL: '19:20', IDTURMADISC: null, NOME: null, DATAINICIAL: null, DATAFINAL: null },
           { DIASEMANA: '0', HORAINICIAL: '19:20', HORAFINAL: '20:10', IDTURMADISC: null, NOME: null, DATAINICIAL: null, DATAFINAL: null },
           { DIASEMANA: '0', HORAINICIAL: '20:20', HORAFINAL: '21:10', IDTURMADISC: null, NOME: null, DATAINICIAL: null, DATAFINAL: null },
-          { DIASEMANA: '2', HORAINICIAL: '18:30', HORAFINAL: '19:20', IDTURMADISC: 48213, IDHORARIOTURMA: 90121, CODDISC: 'PW2', NOME: 'Programação Web II', CODTURMA: 'DS-2026-A', CODSUBTURMA: null, PREDIO: 'PRD1 - Prédio 1', BLOCO: '1 - Bloco A', SALA: 'LAB3 - Laboratório 3', DATAINICIAL: '2026-08-03T00:00:00', DATAFINAL: '2026-12-18T00:00:00', URLAULAONLINE: null },
-          { DIASEMANA: '2', HORAINICIAL: '19:20', HORAFINAL: '20:10', IDTURMADISC: 48213, IDHORARIOTURMA: 90122, CODDISC: 'PW2', NOME: 'Programação Web II', CODTURMA: 'DS-2026-A', CODSUBTURMA: null, PREDIO: 'PRD1 - Prédio 1', BLOCO: '1 - Bloco A', SALA: 'LAB3 - Laboratório 3', DATAINICIAL: '2026-08-03T00:00:00', DATAFINAL: '2026-12-18T00:00:00', URLAULAONLINE: null },
-          { DIASEMANA: '4', HORAINICIAL: '18:30', HORAFINAL: '19:20', IDTURMADISC: 48230, IDHORARIOTURMA: 90140, CODDISC: 'BD1', NOME: 'Banco de Dados I', CODTURMA: 'DS-2026-A', CODSUBTURMA: 'SUBTURMA C', PREDIO: null, BLOCO: null, SALA: null, DATAINICIAL: '2026-08-03T00:00:00', DATAFINAL: '2026-12-18T00:00:00', URLAULAONLINE: null },
-          { DIASEMANA: '6', HORAINICIAL: '20:20', HORAFINAL: '21:10', IDTURMADISC: 48230, IDHORARIOTURMA: 90141, CODDISC: 'BD1', NOME: 'Banco de Dados I', CODTURMA: 'DS-2026-A', CODSUBTURMA: 'SUBTURMA C', PREDIO: 'PRD1 - Prédio 1', BLOCO: '2 - Bloco B', SALA: 'S12 - Sala 12', DATAINICIAL: '2026-08-03T00:00:00', DATAFINAL: '2026-09-30T00:00:00', URLAULAONLINE: null },
+          ...SLOTS.map((s) => ({
+            DIASEMANA: String(s.weekday), HORAINICIAL: s.start, HORAFINAL: s.end, IDTURMADISC: s.class.id, IDHORARIOTURMA: s.id, CODDISC: s.class.code, NOME: s.class.name,
+            CODTURMA: 'DS-2026-A', CODSUBTURMA: s.class.subclass ?? null, ...PLACE, SALA: s.class.room, DATAINICIAL: `${TERM.start}T00:00:00`, DATAFINAL: `${TERM.end}T00:00:00`, URLAULAONLINE: null,
+          })),
         ],
         SDescDisc: [],
         SQuadroHorarioAulaOnline: [],
@@ -79,20 +135,15 @@ export function createDemoPortal() {
       'TOTVSEducacional/MatriculaDisciplinaPorHabilitacaoFilialTurmaDisc': academic({
         DisciplinaInfo: [],
         HorariosTurmaDiscInfo: [
-          { IDHORARIOTURMA: 90140, CODSUBTURMA: 'SUBTURMA C' },
-          { IDHORARIOTURMA: 90141, CODSUBTURMA: 'SUBTURMA C' },
+          ...SLOTS.filter((s) => s.class.subclass).map((s) => ({ IDHORARIOTURMA: s.id, CODSUBTURMA: s.class.subclass })),
         ],
         ProfessorTurmaDiscInfo: [],
       }),
-      // The fake ignores dtInicial/dtFinal and always answers with these lessons.
-      'TOTVSEducacional/v1/planoaulas/aulas': academic({
-        SPlanoAula: [
-          { IDHORARIOTURMA: 90121, DIASEMANA: 2, HORAINICIAL: '18:30', HORAFINAL: '19:20', PREDIO: 'PRD1 - Prédio 1', BLOCO: '1 - Bloco A', SALA: 'LAB3 - Laboratório 3', DATA: '2026-11-09T00:00:00', AULA: 23, IDTURMADISC: 48213, CONTEUDO: 'Rotas e middlewares no servidor.', CONTEUDOEFETIVO: 'Rotas, middlewares e tratamento de erros.', LICAOCASA: 'Terminar o exercício 3.', CODTURMA: 'DS-2026-A', CODDISC: 'PW2', NOMEDISC: 'Programação Web II', CODSUBTURMA: '', CONFIRMADO: 'N', IDPLANOAULA: 7310460, TIPOAULA: 'P', URLAULAONLINE: null, OBSERVACAO: null },
-          { IDHORARIOTURMA: 90122, DIASEMANA: 2, HORAINICIAL: '19:20', HORAFINAL: '20:10', PREDIO: 'PRD1 - Prédio 1', BLOCO: '1 - Bloco A', SALA: 'LAB3 - Laboratório 3', DATA: '2026-11-09T00:00:00', AULA: 24, IDTURMADISC: 48213, CONTEUDO: 'Rotas e middlewares no servidor.', CONTEUDOEFETIVO: null, LICAOCASA: '', CODTURMA: 'DS-2026-A', CODDISC: 'PW2', NOMEDISC: 'Programação Web II', CODSUBTURMA: '', CONFIRMADO: 'N', IDPLANOAULA: 7310461, TIPOAULA: 'P', URLAULAONLINE: null, OBSERVACAO: null },
-          { IDHORARIOTURMA: 90140, DIASEMANA: 4, HORAINICIAL: '18:30', HORAFINAL: '19:20', PREDIO: null, BLOCO: null, SALA: null, DATA: '2026-11-11T00:00:00', AULA: 12, IDTURMADISC: 48230, CONTEUDO: 'Normalização: 1FN a 3FN.', CONTEUDOEFETIVO: null, LICAOCASA: null, CODTURMA: 'DS-2026-A', CODDISC: 'BD1', NOMEDISC: 'Banco de Dados I', CODSUBTURMA: 'SUBTURMA C', CONFIRMADO: 'N', IDPLANOAULA: 7311807, TIPOAULA: 'T', URLAULAONLINE: null, OBSERVACAO: null },
-        ],
-        SPLANOAULAARQUIVO: [],
-      }),
+      'TOTVSEducacional/v1/planoaulas/aulas': (req) =>
+        academic({
+          SPlanoAula: lessonsBetween(req.url.searchParams.get('dtInicial')!.slice(0, 10), req.url.searchParams.get('dtFinal')!.slice(0, 10)),
+          SPLANOAULAARQUIVO: [],
+        })(req),
     },
   });
 }

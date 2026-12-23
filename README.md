@@ -19,6 +19,7 @@ More: what the portal exposes, [ENDPOINTS.md](ENDPOINTS.md) · the MCP server, [
 - [x] Operations: `/eu`, `/eu/foto`, `/periodos`, `/disciplinas`, `/notas`, `/faltas`, `/faltas/aulas`, `/horario`, `/aulas`, `/disciplinas/{idTurmaDisc}/aulas`, `/disciplinas/{idTurmaDisc}/aulas/{idPlanoAula}`, `/disciplinas/{idTurmaDisc}/etapas`, `/calendario`, `/grade-curricular`, `/materiais`, `/disciplinas/{idTurmaDisc}/materiais`, `/materiais/{idMaterial}/arquivo`, `/avaliacoes-institucionais` (`src/operations`)
 - [x] OpenAPI 3.1 document generated from the operations ([openapi.json](openapi.json))
 - [x] One server (`portal-2 serve`): the web app at `/`, the API under `/api`, MCP at `/mcp`
+- [x] Início in the web app: grades (what is needed to pass), absences (how many are left) and lessons by week or month, with values you can change to simulate
 - [x] Web app with the API docs and "testar", built from `openapi.json` (`web/`)
 - [x] Sessions in a cookie or a bearer; "Lembrar de mim" keeps one for 30 days, the password encrypted by its own token
 - [x] MCP server, over stdio (`portal-2 mcp`) and HTTP (`/mcp`)
@@ -276,8 +277,10 @@ src/
   mcp/           the MCP server: operations as tools, results, the stdio session (docs/MCP.md)
   cli/           `portal-2` command (serve, mcp), update check and terminal prompts
   env.ts         what the commands read from the environment: credentials, HOST, PORT, PUBLIC_URL, data folder
-web/             the web app (React + Vite). Reads /api/openapi.json; knows nothing else about the API
-  src/lib/       pure logic: spec model, Markdown subset, fields, samples, search (tested in test/web.test.ts)
+web/             the web app (React + Vite). The docs read /api/openapi.json and know nothing else about the API; the Início page
+                 (src/components/home/) reads the student's routes
+  src/lib/       pure logic: spec model, Markdown subset, fields, samples, search (tested in test/web.test.ts); the grade,
+                 absence and lesson rules of the Início page (test/home.test.ts)
   src/content/   the Termos de uso and the Política de privacidade: change them when what the server does changes
   src/components/
 scripts/         dev runner (try.ts), shape probe (probe.ts), openapi.json writer, fake-portal servers (fake-serve.ts,

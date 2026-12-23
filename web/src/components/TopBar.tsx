@@ -1,18 +1,12 @@
-import { useEffect, useId, useRef, useState, type FocusEvent, type KeyboardEvent } from 'react';
-import { API, loginHref, type Connection, type Route } from '../state';
+import { useEffect, useId, useRef, type KeyboardEvent } from 'react';
+import { API, loginHref, routeHref, type Connection, type Route } from '../state';
+import { Avatar } from './Avatar';
 import { ChevronDownIcon, DownloadIcon, LogOutIcon, SearchIcon, UserIcon } from './Icons';
+import { usePopover } from './usePopover';
 import { Wordmark } from './Wordmark';
 
 function words(nome: string): string[] {
   return nome.trim().split(/\s+/).filter(Boolean);
-}
-
-/** First and last initials: "Mariana Costa Ribeiro" → "MR". */
-function initials(nome: string): string {
-  const parts = words(nome);
-  const first = parts[0]?.[0] ?? '';
-  const last = parts.length > 1 ? (parts[parts.length - 1]?.[0] ?? '') : '';
-  return (first + last).toUpperCase();
 }
 
 /** The first name, title-cased when the portal sends it in capitals. */
@@ -21,47 +15,11 @@ function firstName(nome: string): string {
   return first === first.toUpperCase() ? first.charAt(0) + first.slice(1).toLowerCase() : first;
 }
 
-function Avatar({ nome, large = false }: { nome: string | null; large?: boolean }) {
-  const letters = nome ? initials(nome) : '';
-  return (
-    <span className={`avatar${large ? ' avatar--lg' : ''}${letters ? '' : ' avatar--blank'}`} aria-hidden="true">
-      {letters || <UserIcon size={large ? 17 : 15} />}
-      {!large && <span className="avatar__dot" />}
-    </span>
-  );
-}
-
 /** The logged-in account: a trigger that opens a small panel with the way out. */
-function AccountMenu({ nome, onLogout }: { nome: string | null; onLogout: () => void }) {
-  const [open, setOpen] = useState(false);
-  const root = useRef<HTMLDivElement>(null);
-  const trigger = useRef<HTMLButtonElement>(null);
+function AccountMenu({ nome, photo, onLogout }: { nome: string | null; photo: string | null; onLogout: () => void }) {
   const logout = useRef<HTMLButtonElement>(null);
+  const { open, setOpen, root, trigger, onBlur } = usePopover(logout);
   const panelId = useId();
-
-  useEffect(() => {
-    if (!open) return;
-    logout.current?.focus();
-    const onPointerDown = (event: PointerEvent) => {
-      if (!root.current?.contains(event.target as Node)) setOpen(false);
-    };
-    const onKey = (event: globalThis.KeyboardEvent) => {
-      if (event.key !== 'Escape') return;
-      setOpen(false);
-      trigger.current?.focus();
-    };
-    document.addEventListener('pointerdown', onPointerDown);
-    document.addEventListener('keydown', onKey);
-    return () => {
-      document.removeEventListener('pointerdown', onPointerDown);
-      document.removeEventListener('keydown', onKey);
-    };
-  }, [open]);
-
-  // Tabbing out of the account closes it.
-  function onBlur(event: FocusEvent<HTMLDivElement>) {
-    if (!root.current?.contains(event.relatedTarget as Node | null)) setOpen(false);
-  }
 
   return (
     <div className="account" ref={root} onBlur={onBlur}>
@@ -72,16 +30,16 @@ function AccountMenu({ nome, onLogout }: { nome: string | null; onLogout: () => 
         aria-expanded={open}
         aria-controls={panelId}
         aria-label={nome ? `Conta de ${nome}` : 'Conta'}
-        onClick={() => setOpen((value) => !value)}
+        onClick={() => setOpen(!open)}
       >
-        <Avatar nome={nome} />
+        <Avatar nome={nome} photo={photo} dot />
         <span className="account__first">{nome ? firstName(nome) : 'Conectado'}</span>
         <ChevronDownIcon size={14} className="account__chevron" />
       </button>
 
       <div id={panelId} className={`account__menu${open ? ' account__menu--open' : ''}`}>
         <div className="account__who">
-          <Avatar nome={nome} large />
+          <Avatar nome={nome} photo={photo} size="lg" />
           <div className="account__who-text">
             <span className="account__full">{nome ?? 'Conectado'}</span>
             <span className="account__status">Sessão ativa</span>
@@ -106,7 +64,7 @@ function AccountMenu({ nome, onLogout }: { nome: string | null; onLogout: () => 
 }
 
 /** Top right: who is logged in, or the way to the login screen. */
-function Account({ connection, route }: { connection: Connection; route: Route }) {
+function Account({ connection, photo, route }: { connection: Connection; photo: string | null; route: Route }) {
   const { state } = connection;
   if (state === 'verificando') return null;
   if (state === 'somente_leitura') {
@@ -116,7 +74,7 @@ function Account({ connection, route }: { connection: Connection; route: Route }
       </span>
     );
   }
-  if (state === 'conectado') return <AccountMenu nome={connection.nome} onLogout={connection.logout} />;
+  if (state === 'conectado') return <AccountMenu nome={connection.nome} photo={photo} onLogout={connection.logout} />;
   const problem = state === 'token_invalido' || state === 'sessao_expirada';
   return (
     <a
@@ -137,10 +95,11 @@ interface TopBarProps {
   onQuery: (query: string) => void;
   onSubmitQuery: () => void;
   connection: Connection;
+  photo: string | null;
   route: Route;
 }
 
-export function TopBar({ title, version, query, onQuery, onSubmitQuery, connection, route }: TopBarProps) {
+export function TopBar({ title, version, query, onQuery, onSubmitQuery, connection, photo, route }: TopBarProps) {
   const header = useRef<HTMLElement>(null);
   const input = useRef<HTMLInputElement>(null);
 
@@ -171,14 +130,24 @@ export function TopBar({ title, version, query, onQuery, onSubmitQuery, connecti
     if (event.key === 'Escape') onQuery('');
   }
 
+  const home = route.kind === 'painel';
   const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform);
 
   return (
-    <header className="topbar" ref={header}>
-      <a className="brand" href="#/">
+    <header className={home ? 'topbar topbar--home' : 'topbar'} ref={header}>
+      <a className="brand" href={routeHref(connection.state === 'conectado' ? { kind: 'painel', aba: 'notas' } : { kind: 'inicio' })}>
         <Wordmark title={title} />
         <span className="brand__version">v{version}</span>
       </a>
+
+      <nav className="topbar__nav" aria-label="Principal">
+        <a className="nav-item" href={routeHref({ kind: 'painel', aba: 'notas' })} {...(home ? { 'aria-current': 'page' as const } : {})}>
+          Início
+        </a>
+        <a className="nav-item" href={routeHref({ kind: 'inicio' })} {...(home ? {} : { 'aria-current': 'page' as const })}>
+          Documentação
+        </a>
+      </nav>
 
       <label className="search">
         <SearchIcon />
@@ -197,11 +166,13 @@ export function TopBar({ title, version, query, onQuery, onSubmitQuery, connecti
       </label>
 
       <div className="topbar__actions">
-        <a className="btn btn--ghost" href={`${API}/openapi.json`} download="openapi.json">
-          <DownloadIcon size={15} />
-          openapi.json
-        </a>
-        <Account connection={connection} route={route} />
+        {!home && (
+          <a className="btn btn--ghost" href={`${API}/openapi.json`} download="openapi.json">
+            <DownloadIcon size={15} />
+            openapi.json
+          </a>
+        )}
+        <Account connection={connection} photo={photo} route={route} />
       </div>
     </header>
   );
